@@ -3,6 +3,8 @@
 > [!WARNING]
 > **Work in Progress**
 
+Current WasmEdge snapshot: `512db9f513fff9facac396ac72f31748de638797`
+
 This repository owns the Dockerfiles, dependency scripts, Bake definitions,
 and image-building workflow for reusable WasmEdge development environments.
 The consolidated `.github/workflows/docker.yml` builds CI base, Ubuntu,
