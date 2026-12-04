@@ -164,7 +164,6 @@ jobs:
       matrix:
         targets:
           - default
-          - base-2004-clang-aarch64
 
     name: Ubuntu
     runs-on: ubuntu-latest

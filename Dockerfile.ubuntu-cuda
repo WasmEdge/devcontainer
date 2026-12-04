@@ -1,6 +1,9 @@
 ARG BASE_IMAGE=wasmedge/wasmedge:latest
 FROM ${BASE_IMAGE} AS base
 
+ENV CC=/usr/bin/gcc
+ENV CXX=/usr/bin/g++
+
 WORKDIR /root
 
 ARG CUDA_KEYRING=cuda-keyring_1.1-1_all.deb
