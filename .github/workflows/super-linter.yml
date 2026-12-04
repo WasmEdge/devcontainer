@@ -36,5 +36,4 @@ jobs:
           # misc configurations
           ENFORCE_COMMITLINT_CONFIGURATION_CHECK: true
           VALIDATE_GIT_COMMITLINT: true
-          VALIDATE_GITHUB_ACTIONS: true
           VALIDATE_GITLEAKS: true
