@@ -1,5 +1,13 @@
 group "default" {
-  targets = ["alpine-base"]
+  targets = ["amd64", "arm"]
+}
+
+group "amd64" {
+  targets = ["alpine-base-amd64"]
+}
+
+group "arm" {
+  targets = ["alpine-base-arm64"]
 }
 
 target "alpine-base" {
@@ -12,5 +20,5 @@ target "alpine-base" {
 
   name       = "alpine-base-${arch}"
   platforms  = ["linux/${arch}"]
-  tags       = ["wasmedge/wasmedge:alpine-base-3.23-${arch}"]
+  tags       = [tag("alpine-3.23", compact([arch == "arm64" ? "arm" : ""]))]
 }

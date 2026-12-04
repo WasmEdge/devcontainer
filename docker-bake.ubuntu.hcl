@@ -1,10 +1,13 @@
 group "default" {
-  targets = [
-    "base",
-    "plugins",
-    "cuda",
-    "base-2004-arm",
-  ]
+  targets = ["amd64", "arm"]
+}
+
+group "amd64" {
+  targets = ["base", "plugins", "cuda"]
+}
+
+group "arm" {
+  targets = ["base-2004-arm"]
 }
 
 function "no-dot" {
@@ -17,20 +20,6 @@ function "major" {
   result = regex("^[[:digit:]]+", ubuntu)
 }
 
-function "tags" {
-  params = [target, ubuntu]
-  result = [for tag in compact([
-    target == "base" && ubuntu == "24.04" ? "latest" : "",
-    join("-", compact([
-      "ubuntu",
-      ubuntu,
-      "build",
-      "clang",
-      target == "plugins" ? "plugins-deps" : "",
-    ])),
-  ]) : "wasmedge/wasmedge:${tag}"]
-}
-
 target "base" {
   dockerfile = "Dockerfile.ubuntu-base"
   context    = "."
@@ -40,7 +29,8 @@ target "base" {
   }
 
   name       = "base-${no-dot(ubuntu)}"
-  tags       = tags("base", ubuntu)
+  platforms  = ["linux/amd64"]
+  tags       = [tag("ubuntu-${ubuntu}", [])]
   args       = {
     UBUNTU_VER = major(ubuntu)
   }
@@ -55,10 +45,11 @@ target "plugins" {
   }
 
   name       = "plugins-${no-dot(ubuntu)}"
+  platforms  = ["linux/amd64"]
   contexts   = {
     "local/tmp:base-${ubuntu}" = "target:base-${no-dot(ubuntu)}"
   }
-  tags       = tags("plugins", ubuntu)
+  tags       = [tag("ubuntu-${ubuntu}", ["plugins"])]
   args       = {
     BASE_IMAGE = "local/tmp:base-${ubuntu}"
     UBUNTU_VER = major(ubuntu)
@@ -74,10 +65,11 @@ target "cuda" {
   }
 
   name       = "cuda${major(cuda)}-2004"
+  platforms  = ["linux/amd64"]
   contexts   = {
     "local/tmp:base-20.04" = "target:base-2004"
   }
-  tags       = ["wasmedge/wasmedge:ubuntu-20.04-build-gcc-cuda${major(cuda)}"]
+  tags       = [tag("ubuntu-20.04", ["cuda${major(cuda)}"])]
   args       = {
     BASE_IMAGE = "local/tmp:base-20.04"
     NVCC_VER   = replace(cuda, ".", "-")
@@ -88,7 +80,7 @@ target "base-2004-arm" {
   dockerfile = "Dockerfile.ubuntu-base"
   context    = "."
   platforms  = ["linux/arm64"]
-  tags       = [for tag in tags("base", "20.04") : "${tag}-aarch64"]
+  tags       = [tag("ubuntu-20.04", ["arm"])]
   args       = {
     UBUNTU_VER = "20"
   }
