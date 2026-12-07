@@ -1,13 +1,13 @@
 group "default" {
-  targets = ["amd64", "arm"]
+  targets = ["amd64", "arm64"]
 }
 
 group "amd64" {
-  targets = ["x86_64", "x86_64-plugins"]
+  targets = ["base-amd64", "plugins-amd64"]
 }
 
-group "arm" {
-  targets = ["aarch64", "aarch64-plugins"]
+group "arm64" {
+  targets = ["base-arm64", "plugins-arm64"]
 }
 
 target "base" {
@@ -20,7 +20,7 @@ target "plugins-base" {
   context    = "."
 }
 
-target "x86_64" {
+target "base-amd64" {
   inherits  = ["base"]
   platforms = ["linux/amd64"]
   tags      = [tag("manylinux_2_28", [])]
@@ -30,19 +30,19 @@ target "x86_64" {
   }
 }
 
-target "x86_64-plugins" {
+target "plugins-amd64" {
   inherits  = ["plugins-base"]
   platforms = ["linux/amd64"]
   tags      = [tag("manylinux_2_28", ["plugins"])]
   contexts  = {
-    "local/tmp:manylinux_2_28-x86_64" = "target:x86_64"
+    "local/tmp:manylinux_2_28-amd64" = "target:base-amd64"
   }
   args      = {
-    BASE_IMAGE = "local/tmp:manylinux_2_28-x86_64"
+    BASE_IMAGE = "local/tmp:manylinux_2_28-amd64"
   }
 }
 
-target "aarch64" {
+target "base-arm64" {
   inherits  = ["base"]
   platforms = ["linux/arm64"]
   tags      = [tag("manylinux_2_28", ["arm"])]
@@ -53,14 +53,14 @@ target "aarch64" {
   }
 }
 
-target "aarch64-plugins" {
+target "plugins-arm64" {
   inherits  = ["plugins-base"]
   platforms = ["linux/arm64"]
   tags      = [tag("manylinux_2_28", ["plugins", "arm"])]
   contexts  = {
-    "local/tmp:manylinux_2_28-aarch64" = "target:aarch64"
+    "local/tmp:manylinux_2_28-arm64" = "target:base-arm64"
   }
   args      = {
-    BASE_IMAGE = "local/tmp:manylinux_2_28-aarch64"
+    BASE_IMAGE = "local/tmp:manylinux_2_28-arm64"
   }
 }
