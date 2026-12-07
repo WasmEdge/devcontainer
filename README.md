@@ -39,7 +39,7 @@ file:
 
 ```sh
 docker buildx bake -f docker-bake.common.hcl -f docker-bake.ubuntu.hcl amd64
-VERSION=0.18.2 docker buildx bake -f docker-bake.common.hcl -f docker-bake.manylinux.hcl arm
+VERSION=0.18.2 docker buildx bake -f docker-bake.common.hcl -f docker-bake.manylinux.hcl arm64
 ```
 
 ## Layout

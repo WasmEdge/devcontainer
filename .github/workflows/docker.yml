@@ -119,7 +119,7 @@ jobs:
           - runner: ubuntu-26.04
             group: amd64
           - runner: ubuntu-26.04-arm
-            group: arm
+            group: arm64
 
     name: Alpine Base (3.23) (${{ matrix.group }})
     runs-on: ${{ matrix.runner }}
@@ -176,7 +176,7 @@ jobs:
           - runner: ubuntu-26.04
             group: amd64
           - runner: ubuntu-26.04-arm
-            group: arm
+            group: arm64
 
     name: Ubuntu (${{ matrix.group }})
     runs-on: ${{ matrix.runner }}
@@ -233,7 +233,7 @@ jobs:
           - runner: ubuntu-26.04
             group: amd64
           - runner: ubuntu-26.04-arm
-            group: arm
+            group: arm64
 
     name: manylinux_2_28 (${{ matrix.group }})
     runs-on: ${{ matrix.runner }}

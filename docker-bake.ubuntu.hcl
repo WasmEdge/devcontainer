@@ -1,13 +1,13 @@
 group "default" {
-  targets = ["amd64", "arm"]
+  targets = ["amd64", "arm64"]
 }
 
 group "amd64" {
   targets = ["base", "plugins", "cuda"]
 }
 
-group "arm" {
-  targets = ["base-2004-arm"]
+group "arm64" {
+  targets = ["base-2004-arm64"]
 }
 
 function "no-dot" {
@@ -76,7 +76,7 @@ target "cuda" {
   }
 }
 
-target "base-2004-arm" {
+target "base-2004-arm64" {
   dockerfile = "Dockerfile.ubuntu-base"
   context    = "."
   platforms  = ["linux/arm64"]

@@ -1,12 +1,12 @@
 group "default" {
-  targets = ["amd64", "arm"]
+  targets = ["amd64", "arm64"]
 }
 
 group "amd64" {
   targets = ["alpine-base-amd64"]
 }
 
-group "arm" {
+group "arm64" {
   targets = ["alpine-base-arm64"]
 }
 
