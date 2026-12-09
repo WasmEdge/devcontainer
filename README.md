@@ -53,6 +53,11 @@ workflow on `main` mirrors the images currently on GHCR.
 | `manylinux_2_28-plugins` | `manylinux_2_28`: `latest-plugins`, `latest-plugins-arm` | x86_64, arm64 |
 | `alpine-3.23` | `alpine-3.23`: `latest`, `latest-arm` | x86_64, arm64 |
 
+Compatibility aliases keep older names updated: `latest` (same image as
+`ubuntu-24.04`), `manylinux_2_28_x86_64` and `manylinux_2_28_aarch64` (the
+single-architecture `manylinux_2_28` images), and `alpine-base-3.23` (same image as
+`alpine-3.23`).
+
 Other existing `wasmedge/wasmedge` tags are kept but not updated.
 
 ### Adding an image package
