@@ -32,6 +32,24 @@ dependencies, and `cuda11`/`cuda12` images add the CUDA compiler.
 Ubuntu images install both GCC and Clang and default to Clang. To build with
 GCC, set `CC=gcc` and `CXX=g++`. CUDA images default to GCC.
 
+### Adding an image package
+
+Packages are private. The first publication of a new package creates it under
+the WasmEdge organization, but other repositories' workflows cannot pull it
+yet. After the first run that publishes the package, someone with admin access
+to the package grants WasmEdge's CI access. Packages published by this
+repository's workflow inherit its access, so admins of this repository have
+admin access to them, as do organization owners. GitHub provides this setting
+only in the web UI:
+
+1. In the WasmEdge organization's **Packages** tab, open the new package, for
+   example `devcontainer/ubuntu-24.04`.
+2. Select **Package settings**.
+3. Under **Manage Actions access**, select **Add Repository** and add
+   `WasmEdge/WasmEdge`.
+4. Make sure its role is **Read**, which is enough to pull images, whatever
+   role GitHub preselects.
+
 ## Local builds
 
 Tags are defined in `docker-bake.common.hcl`; pass it with a family's Bake
