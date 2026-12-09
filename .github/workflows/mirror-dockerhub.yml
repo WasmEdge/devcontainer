@@ -1,0 +1,106 @@
+---
+name: Mirror to Docker Hub
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+on:
+  workflow_run:
+    workflows: [docker]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  mirror:
+    if: >-
+      ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+       || (github.event.workflow_run.conclusion == 'success'
+           && github.event.workflow_run.event == 'push') }}
+    name: Mirror GHCR images to Docker Hub
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Mirror images
+        env:
+          SOURCE: ghcr.io/wasmedge/devcontainer
+          TARGET: docker.io/wasmedge/wasmedge
+          # Commit of the triggering image build; empty for manual runs.
+          EXPECTED_REVISION: ${{ github.event.workflow_run.head_sha }}
+          # <Docker Hub tag> <GHCR source> [<GHCR source>]; two sources produce a
+          # multi-architecture tag.
+          MIRROR_MAP: |
+            ubuntu-24.04 ubuntu-24.04:latest
+            ubuntu-24.04-plugins ubuntu-24.04:latest-plugins
+            ubuntu-20.04 ubuntu-20.04:latest ubuntu-20.04:latest-arm
+            ubuntu-20.04-plugins ubuntu-20.04:latest-plugins
+            ubuntu-20.04-cuda11 ubuntu-20.04:latest-cuda11
+            ubuntu-20.04-cuda12 ubuntu-20.04:latest-cuda12
+            manylinux_2_28 manylinux_2_28:latest manylinux_2_28:latest-arm
+            manylinux_2_28-plugins manylinux_2_28:latest-plugins manylinux_2_28:latest-plugins-arm
+            alpine-3.23 alpine-3.23:latest alpine-3.23:latest-arm
+        run: |
+          set -euo pipefail
+
+          # Resolve every source to a digest before copying anything. On automatic
+          # runs, also require each source to be built from the triggering commit, so
+          # a run never mixes images from a newer build that is still publishing; that
+          # build's own successful run mirrors it.
+          declare -A digest
+          while read -r _ sources; do
+            for src in $sources; do
+              if [[ -z "${digest[$src]:-}" ]]; then
+                digest[$src]=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$SOURCE/$src" | jq -r .digest)
+                if [[ -n "$EXPECTED_REVISION" ]]; then
+                  revision=$(docker buildx imagetools inspect --format '{{json .Image}}' "$SOURCE/${src%%:*}@${digest[$src]}" \
+                    | jq -r '[.. | objects | select(has("Labels")) | .Labels["org.opencontainers.image.revision"]? // empty] | unique | join(",")')
+                  if [[ "$revision" != "$EXPECTED_REVISION" ]]; then
+                    echo "::error::$src was built from '$revision', not $EXPECTED_REVISION"
+                    exit 1
+                  fi
+                fi
+              fi
+            done
+          done <<< "$MIRROR_MAP"
+
+          {
+            echo "| Docker Hub tag | Digest |"
+            echo "| --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          while read -r tag sources; do
+            [[ -n "$tag" ]] || continue
+            refs=()
+            for src in $sources; do
+              refs+=("$SOURCE/${src%%:*}@${digest[$src]}")
+            done
+            docker buildx imagetools create --tag "$TARGET:$tag" "${refs[@]}"
+            published=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$TARGET:$tag" | jq -r .digest)
+            echo "| \`$tag\` | \`$published\` |" >> "$GITHUB_STEP_SUMMARY"
+          done <<< "$MIRROR_MAP"
