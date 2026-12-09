@@ -20,6 +20,15 @@ function "major" {
   result = regex("^[[:digit:]]+", ubuntu)
 }
 
+function "ubuntu-digest" {
+  params = [ubuntu]
+  result = lookup({
+    "20.04" = "sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214",
+    "22.04" = "sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb",
+    "24.04" = "sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
+  }, ubuntu, "")
+}
+
 target "base" {
   dockerfile = "Dockerfile.ubuntu-base"
   context    = "."
@@ -32,7 +41,8 @@ target "base" {
   platforms  = ["linux/amd64"]
   tags       = [tag("ubuntu-${ubuntu}", [])]
   args       = {
-    UBUNTU_VER = major(ubuntu)
+    UBUNTU_VER    = major(ubuntu)
+    UBUNTU_DIGEST = ubuntu-digest(ubuntu)
   }
 }
 
@@ -82,6 +92,7 @@ target "base-2004-arm64" {
   platforms  = ["linux/arm64"]
   tags       = [tag("ubuntu-20.04", ["arm"])]
   args       = {
-    UBUNTU_VER = "20"
+    UBUNTU_VER    = "20"
+    UBUNTU_DIGEST = ubuntu-digest("20.04")
   }
 }

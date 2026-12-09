@@ -3,14 +3,14 @@
 > [!WARNING]
 > **Work in Progress**
 
-Current WasmEdge snapshot: `512db9f513fff9facac396ac72f31748de638797`
+Current WasmEdge snapshot: `1a4cd482fb188ccd0ad067d453db1a2c0ee455d4`
 
 This repository owns the Dockerfiles, dependency scripts, Bake definitions,
 and image-building workflow for reusable WasmEdge development environments.
 `.github/workflows/docker.yml` builds Ubuntu, manylinux, and Alpine LLD
 dependency images natively on `ubuntu-26.04` (x86_64) and `ubuntu-26.04-arm`
-(Arm) runners. Static-build and legacy definitions are retained, but CI does
-not build them or OpenWrt images.
+(Arm) runners. Static-build definitions are retained, but CI does not build
+them or OpenWrt images.
 
 ## Images
 
@@ -64,7 +64,7 @@ VERSION=0.18.2 docker buildx bake -f docker-bake.common.hcl -f docker-bake.manyl
 
 | Path | Contents |
 | --- | --- |
-| `Dockerfile.*` | WasmEdge development, CI, plugin, static, legacy, and release image definitions. |
+| `Dockerfile.*` | WasmEdge development, CI, plugin, and static image definitions. |
 | `docker-bake.*.hcl` | Docker Buildx Bake definitions for CI-built image families, shared tag definitions, and retained Alpine/Debian static builds. |
 | `SHA256SUM.*` | Checksums used by the manylinux image definitions. |
 | `build-manylinux.sh` | Legacy manylinux image build helper. |
