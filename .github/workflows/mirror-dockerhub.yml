@@ -65,6 +65,10 @@ jobs:
             manylinux_2_28 manylinux_2_28:latest manylinux_2_28:latest-arm
             manylinux_2_28-plugins manylinux_2_28:latest-plugins manylinux_2_28:latest-plugins-arm
             alpine-3.23 alpine-3.23:latest alpine-3.23:latest-arm
+            latest ubuntu-24.04:latest
+            manylinux_2_28_x86_64 manylinux_2_28:latest
+            manylinux_2_28_aarch64 manylinux_2_28:latest-arm
+            alpine-base-3.23 alpine-3.23:latest alpine-3.23:latest-arm
         run: |
           set -euo pipefail
 
