@@ -32,6 +32,34 @@ dependencies, and `cuda11`/`cuda12` images add the CUDA compiler.
 Ubuntu images install both GCC and Clang and default to Clang. To build with
 GCC, set `CC=gcc` and `CXX=g++`. CUDA images default to GCC.
 
+### Docker Hub
+
+The GHCR packages are private and used by WasmEdge's CI. The same images are
+public on Docker Hub as `wasmedge/wasmedge`: after each successful publication
+on `main`, `.github/workflows/mirror-dockerhub.yml` copies them by digest. Where
+both architectures exist, the Docker Hub tag is a single multi-architecture tag.
+If any image build in a run fails, that run mirrors nothing; a manual run of the
+workflow on `main` mirrors the images currently on GHCR.
+
+| Docker Hub tag | GHCR package: tags | Architectures |
+| --- | --- | --- |
+| `ubuntu-24.04` | `ubuntu-24.04`: `latest` | x86_64 |
+| `ubuntu-24.04-plugins` | `ubuntu-24.04`: `latest-plugins` | x86_64 |
+| `ubuntu-20.04` | `ubuntu-20.04`: `latest`, `latest-arm` | x86_64, arm64 |
+| `ubuntu-20.04-plugins` | `ubuntu-20.04`: `latest-plugins` | x86_64 |
+| `ubuntu-20.04-cuda11` | `ubuntu-20.04`: `latest-cuda11` | x86_64 |
+| `ubuntu-20.04-cuda12` | `ubuntu-20.04`: `latest-cuda12` | x86_64 |
+| `manylinux_2_28` | `manylinux_2_28`: `latest`, `latest-arm` | x86_64, arm64 |
+| `manylinux_2_28-plugins` | `manylinux_2_28`: `latest-plugins`, `latest-plugins-arm` | x86_64, arm64 |
+| `alpine-3.23` | `alpine-3.23`: `latest`, `latest-arm` | x86_64, arm64 |
+
+Compatibility aliases keep older names updated: `latest` (same image as
+`ubuntu-24.04`), `manylinux_2_28_x86_64` and `manylinux_2_28_aarch64` (the
+single-architecture `manylinux_2_28` images), and `alpine-base-3.23` (same image as
+`alpine-3.23`).
+
+Other existing `wasmedge/wasmedge` tags are kept but not updated.
+
 ### Adding an image package
 
 Packages are private. The first publication of a new package creates it under
@@ -49,6 +77,10 @@ only in the web UI:
    `WasmEdge/WasmEdge`.
 4. Make sure its role is **Read**, which is enough to pull images, whatever
    role GitHub preselects.
+
+To publish the new image on Docker Hub as well, add a line to `MIRROR_MAP` in
+`.github/workflows/mirror-dockerhub.yml` and add the tag to the Docker Hub table
+above.
 
 ## Local builds
 
