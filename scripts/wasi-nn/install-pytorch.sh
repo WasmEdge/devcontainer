@@ -10,20 +10,6 @@ fi
 PYTORCH_DEFAULT_DIR="libtorch-cxx11abi"
 PYTORCH_SHA="78b99d296e0557742c780266a3fb94824ec382e8a285f4d8edf92e033572c5d4"
 
-for i in "$@"; do
-  case $i in
-  --disable-cxx11-abi)
-    # The pre-cxx11-abi build is only published up to torch 2.5.1.
-    # This mode is kept for the branches still building with the pre-cxx11
-    # ABI; remove it after the 0.18.0 release.
-    PYTORCH_VERSION="2.5.1"
-    PYTORCH_DEFAULT_DIR="libtorch"
-    PYTORCH_SHA="21d05ad61935fc70912c779443dba112bda9c9ec1c999345d724935828f81c55"
-    shift
-    ;;
-  esac
-done
-
 if [[ ! -n ${PYTORCH_INSTALL_TO} ]]; then
   PYTORCH_INSTALL_TO=${PYTORCH_DEFAULT_DIR}
 fi
