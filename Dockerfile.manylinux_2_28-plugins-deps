@@ -14,6 +14,12 @@ ENV PYTORCH_INSTALL_TO="/root/libtorch-cxx11abi"
 ENV Torch_DIR="/root/libtorch-cxx11abi"
 RUN [ "/bin/bash", "install-pytorch.sh" ]
 
+COPY scripts/wasi-nn/install-openvino-manylinux.sh .
+RUN [ "/bin/bash", "install-openvino-manylinux.sh", "/root/openvino" ]
+
+COPY scripts/wasi-nn/build-openvino-genai.sh .
+RUN [ "/bin/bash", "build-openvino-genai.sh", "/root/openvino", "/root/openvino_genai" ]
+
 ### deps for aarch64 ###
 FROM base AS deps-arm64
 RUN cd && (yum check-update || true) && \
