@@ -12,10 +12,17 @@ cannot go unmonitored.
 
 from __future__ import annotations
 
+import argparse
+import json
+import os
 import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Callable, Protocol
 
 DIGEST = r"sha256:[0-9a-f]{64}"
 DATED_TAG = re.compile(r"^(\d{4})\.(\d{2})\.(\d{2})-(\d+)$")
@@ -297,3 +304,121 @@ def render_commit_message(changes: list[Change]) -> str:
             f"- {c.pin.name}: {c.old_tag}@{_short(c.old_digest)} -> {c.new_tag}@{_short(c.new_digest)}"
         )
     return "\n".join(lines) + "\n"
+
+
+MANIFEST_ACCEPT = ", ".join(
+    (
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+        "application/vnd.docker.distribution.manifest.v2+json",
+        "application/vnd.oci.image.manifest.v1+json",
+    )
+)
+
+
+def _urlopen(request: urllib.request.Request) -> Any:
+    return urllib.request.urlopen(request, timeout=30)
+
+
+class HttpRegistry:
+    """Docker Hub (anonymous token) and quay.io (anonymous) over HTTP."""
+
+    def __init__(self, opener: Callable[[urllib.request.Request], Any] = _urlopen) -> None:
+        self.opener = opener
+        self._tokens: dict[str, str] = {}
+
+    @staticmethod
+    def _split(image: str) -> tuple[str, str]:
+        host, _, repo = image.partition("/")
+        return host, repo
+
+    def _json(self, url: str) -> Any:
+        with self.opener(urllib.request.Request(url)) as response:
+            try:
+                return json.loads(response.read())
+            except json.JSONDecodeError as e:
+                raise ValueError(f"{url}: invalid JSON: {e}") from e
+
+    def _docker_hub_token(self, repo: str) -> str:
+        if repo not in self._tokens:
+            query = urllib.parse.urlencode(
+                {"service": "registry.docker.io", "scope": f"repository:{repo}:pull"}, safe=":/"
+            )
+            data = self._json(f"https://auth.docker.io/token?{query}")
+            if not isinstance(data, dict) or "token" not in data:
+                raise ValueError(f"no token for {repo} from auth.docker.io")
+            self._tokens[repo] = data["token"]
+        return self._tokens[repo]
+
+    def digest(self, image: str, tag: str) -> str:
+        host, repo = self._split(image)
+        headers = {"Accept": MANIFEST_ACCEPT}
+        if host == "docker.io":
+            host = "registry-1.docker.io"
+            headers["Authorization"] = f"Bearer {self._docker_hub_token(repo)}"
+        url = f"https://{host}/v2/{repo}/manifests/{tag}"
+        request = urllib.request.Request(url, headers=headers, method="HEAD")
+        with self.opener(request) as response:
+            digest = response.headers.get("Docker-Content-Digest")
+        if not digest or not re.fullmatch(DIGEST, digest):
+            raise ValueError(f"{url}: no valid Docker-Content-Digest header")
+        return digest
+
+    def tags(self, image: str) -> list[str]:
+        host, repo = self._split(image)
+        if host != "quay.io":
+            raise ValueError(f"tag listing is only supported for quay.io, not {host}")
+        names: list[str] = []
+        page = 1
+        while True:
+            url = (
+                f"https://quay.io/api/v1/repository/{repo}/tag/"
+                f"?onlyActiveTags=true&limit=100&page={page}"
+            )
+            data = self._json(url)
+            try:
+                names.extend(t["name"] for t in data["tags"])
+                more = bool(data["has_additional"])
+            except (KeyError, TypeError) as e:
+                raise ValueError(f"{url}: unexpected response: {e}") from e
+            if not more:
+                return names
+            page += 1
+
+
+def make_registry() -> Registry:
+    return HttpRegistry()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--apply", action="store_true", help="rewrite the pinned files")
+    parser.add_argument("--summary", type=Path, help="write the pull request body here")
+    parser.add_argument("--commit-message", type=Path, help="write the commit message here")
+    args = parser.parse_args(argv)
+    try:
+        changes = plan(args.root, make_registry())
+        if changes and args.apply:
+            apply(args.root, changes)
+    except (PinError, urllib.error.URLError, ValueError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    if changes:
+        summary = render_summary(changes)
+        print(summary, end="")
+        if args.summary:
+            args.summary.write_text(summary)
+        if args.commit_message:
+            args.commit_message.write_text(render_commit_message(changes))
+    else:
+        print("No pin updates.")
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output, "a") as f:
+            f.write(f"changed={'true' if changes else 'false'}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -5,11 +5,17 @@
 python3 -m unittest discover -s scripts/digest-updater -v
 """
 
+import io
+import json
+import os
 import re
 import shutil
 import tempfile
 import unittest
+import urllib.error
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 import update_digests as ud
 
@@ -247,6 +253,152 @@ class RenderTest(unittest.TestCase):
         bullets = [line for line in lines if line.startswith("- ")]
         self.assertEqual(len(bullets), 2)
         self.assertIn("2026.12.03-1@sha256:aaaaaaaaaaaa -> 2026.12.11-1@sha256:111111111111", bullets[1])
+
+
+class FakeResponse:
+    def __init__(self, body=b"", headers=None):
+        self.body = body
+        self.headers = headers or {}
+
+    def read(self):
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class RecordingOpener:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.requests = []
+
+    def __call__(self, request):
+        self.requests.append(request)
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+class HttpRegistryTest(unittest.TestCase):
+    def test_manifest_head_sends_index_accept(self):
+        opener = RecordingOpener(
+            [
+                FakeResponse(json.dumps({"token": "tok"}).encode()),
+                FakeResponse(headers={"Docker-Content-Digest": NEW}),
+            ]
+        )
+        registry = ud.HttpRegistry(opener)
+        self.assertEqual(registry.digest("docker.io/library/alpine", "3.23"), NEW)
+        auth, head = opener.requests
+        self.assertIn("auth.docker.io/token", auth.full_url)
+        self.assertIn("scope=repository:library/alpine:pull", auth.full_url)
+        self.assertEqual(head.get_method(), "HEAD")
+        self.assertEqual(
+            head.full_url, "https://registry-1.docker.io/v2/library/alpine/manifests/3.23"
+        )
+        self.assertTrue(
+            head.get_header("Accept").startswith("application/vnd.oci.image.index.v1+json")
+        )
+        self.assertEqual(head.get_header("Authorization"), "Bearer tok")
+
+    def test_quay_digest_no_token(self):
+        opener = RecordingOpener([FakeResponse(headers={"Docker-Content-Digest": NEW})])
+        registry = ud.HttpRegistry(opener)
+        self.assertEqual(registry.digest(X86, "2026.12.11-1"), NEW)
+        (head,) = opener.requests
+        self.assertEqual(
+            head.full_url,
+            "https://quay.io/v2/pypa/manylinux_2_28_x86_64/manifests/2026.12.11-1",
+        )
+        self.assertIsNone(head.get_header("Authorization"))
+
+    def test_quay_tags_paginate(self):
+        pages = [
+            {"tags": [{"name": "latest"}, {"name": "2026.12.11-1"}], "has_additional": True},
+            {"tags": [{"name": "2026.12.09-1"}], "has_additional": False},
+        ]
+        opener = RecordingOpener([FakeResponse(json.dumps(p).encode()) for p in pages])
+        registry = ud.HttpRegistry(opener)
+        self.assertEqual(registry.tags(X86), ["latest", "2026.12.11-1", "2026.12.09-1"])
+        self.assertIn("page=1", opener.requests[0].full_url)
+        self.assertIn("page=2", opener.requests[1].full_url)
+        self.assertIn("onlyActiveTags=true", opener.requests[0].full_url)
+
+    def test_http_error_raises(self):
+        error = urllib.error.HTTPError("https://quay.io", 429, "Too Many Requests", {}, None)
+        registry = ud.HttpRegistry(RecordingOpener([error]))
+        with self.assertRaises(urllib.error.HTTPError):
+            registry.digest(X86, "2026.12.11-1")
+
+    def test_missing_digest_header_raises(self):
+        registry = ud.HttpRegistry(RecordingOpener([FakeResponse()]))
+        with self.assertRaises(ValueError):
+            registry.digest(X86, "2026.12.11-1")
+
+
+class MainTest(RepoCopy):
+    def run_main(self, *args, registry):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(ud, "make_registry", return_value=registry):
+            with redirect_stdout(out), redirect_stderr(err):
+                code = ud.main(["--root", str(self.root), *args])
+        return code, out.getvalue(), err.getvalue()
+
+    def snapshot(self):
+        return {f.name: f.read_text() for f in self.root.iterdir()}
+
+    def test_main_dry_run_no_changes(self):
+        before = self.snapshot()
+        registry = FakeRegistry(default=NEW, tags=self.current_manylinux_tags())
+        code, out, _ = self.run_main(registry=registry)
+        self.assertEqual(code, 0)
+        self.assertIn("ubuntu", out)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_main_apply_writes_outputs(self):
+        outdir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, outdir)
+        summary, message, gh_out = outdir / "s.md", outdir / "m.txt", outdir / "out"
+        registry = FakeRegistry(default=NEW, tags=self.current_manylinux_tags())
+        with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(gh_out)}):
+            code, _, _ = self.run_main(
+                "--apply",
+                "--summary",
+                str(summary),
+                "--commit-message",
+                str(message),
+                registry=registry,
+            )
+        self.assertEqual(code, 0)
+        self.assertIn("ARG UBUNTU_DIGEST=" + NEW, self.read("Dockerfile.ubuntu-base"))
+        self.assertIn("| Image |", summary.read_text())
+        self.assertTrue(message.read_text().startswith(ud.SUBJECT))
+        self.assertIn("changed=true", gh_out.read_text())
+
+    def test_main_no_changes_output(self):
+        outdir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, outdir)
+        registry = FakeRegistry(tags=self.current_manylinux_tags())
+        for p in ud.PINS:
+            if p.tag is not None:
+                registry.digests[(p.image, p.tag)] = ud.find_current(self.root, p)[1]
+        with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(outdir / "out")}):
+            code, out, _ = self.run_main("--summary", str(outdir / "s.md"), registry=registry)
+        self.assertEqual(code, 0)
+        self.assertIn("No pin updates.", out)
+        self.assertFalse((outdir / "s.md").exists())
+        self.assertIn("changed=false", (outdir / "out").read_text())
+
+    def test_main_pin_error_exit_1(self):
+        text = self.read("Dockerfile.ubuntu-base")
+        self.write("Dockerfile.ubuntu-base", text + "FROM foo:1@sha256:" + "f" * 64 + "\n")
+        code, _, err = self.run_main(registry=FakeRegistry(default=NEW))
+        self.assertEqual(code, 1)
+        self.assertIn("Dockerfile.ubuntu-base:", err)
 
 
 if __name__ == "__main__":
