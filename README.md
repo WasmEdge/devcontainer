@@ -82,6 +82,29 @@ To publish the new image on Docker Hub as well, add a line to `MIRROR_MAP` in
 `.github/workflows/mirror-dockerhub.yml` and add the tag to the Docker Hub table
 above.
 
+## Base-image digest updates
+
+Upstream base images are pinned by digest. Every Monday at 09:00 Asia/Taipei,
+`.github/workflows/update-digests.yml` runs
+`scripts/digest-updater/update_digests.py`, which moves each pin to the current
+digest of its tag, and the manylinux_2_28 pins to the newest dated tag that
+both architectures have. If anything moved, a GitHub App opens or updates one
+pull request with the changes, so the image builds run on it before a
+maintainer merges it. When the pins already match, an open update pull request
+is closed. The workflow can also be run manually.
+
+The pull request marks `Dockerfile.alpine-static` and `Dockerfile.debian-static`
+with `(*)`: CI here does not build the static images, and they are verified
+when WasmEdge moves its devcontainer reference.
+Ubuntu 20.04 and the `wasmedge/wasmedge` images that this repository publishes
+are not updated.
+
+Any other digest in a `Dockerfile.*` or `docker-bake.*.hcl` file fails the run.
+To add a pin, add an entry to `PINS` (to keep it updated) or `IGNORED` in
+`update_digests.py`. The app's Client ID is the `DIGEST_UPDATER_ID` repository
+variable and its private key the `DIGEST_UPDATER_KEY` secret; the app needs
+Contents and Pull requests read and write access to this repository.
+
 ## Local builds
 
 Tags are defined in `docker-bake.common.hcl`; pass it with a family's Bake
@@ -100,5 +123,5 @@ VERSION=0.18.2 docker buildx bake -f docker-bake.common.hcl -f docker-bake.manyl
 | `docker-bake.*.hcl` | Docker Buildx Bake definitions for CI-built image families, shared tag definitions, and retained Alpine/Debian static builds. |
 | `SHA256SUM.*` | Checksums used by the manylinux image definitions. |
 | `build-manylinux.sh` | Legacy manylinux image build helper. |
-| `scripts/` | Dockerfile-consumed dependency installers, build helpers, test data helpers, and patches, grouped by dependency family. |
-| `.github/workflows/` | Image build/publication workflow (`docker.yml`) and repository lint workflow (`super-linter.yml`). |
+| `scripts/` | Dockerfile-consumed dependency installers, build helpers, test data helpers, and patches, grouped by dependency family; `scripts/digest-updater/` holds the base-image digest updater. |
+| `.github/workflows/` | Image build/publication workflow (`docker.yml`), Docker Hub mirror (`mirror-dockerhub.yml`), weekly base-image digest updates (`update-digests.yml`), and repository lint workflow (`super-linter.yml`). |
