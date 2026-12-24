@@ -1,0 +1,172 @@
+name: Update digests
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('update-digests-{0}', github.head_ref) || 'update-digests' }}
+  cancel-in-progress: false
+
+on:
+  schedule:
+    - cron: '0 9 * * 1'
+      timezone: Asia/Taipei
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/update-digests.yml'
+      - '.github/scripts/update_digests.py'
+      - '.github/scripts/test_update_digests.py'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test the updater
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run tests
+        run: python3 -m unittest discover -s .github/scripts -v
+
+  check-app:
+    # Forks and Dependabot get no access to the app key; their pull requests
+    # only run the tests.
+    needs: test
+    if: >-
+      ${{ github.event_name == 'pull_request'
+       && github.event.pull_request.head.repo.full_name == github.repository
+       && github.actor != 'dependabot[bot]' }}
+    name: Check the app token and dry run
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      # Fails if the app is not installed here, the key is wrong, or a
+      # permission is not granted.
+      - name: Create app token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DIGEST_UPDATER_ID }}
+          private-key: ${{ secrets.DIGEST_UPDATER_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Dry run
+        run: |
+          set -o pipefail
+          python3 .github/scripts/update_digests.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+  update:
+    needs: test
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    name: Update pins and open a pull request
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Create app token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DIGEST_UPDATER_ID }}
+          private-key: ${{ secrets.DIGEST_UPDATER_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Update pins
+        id: update
+        run: |
+          python3 .github/scripts/update_digests.py --apply > "$RUNNER_TEMP/summary.md"
+          if git diff --quiet; then echo changed=false; else echo changed=true; fi >> "$GITHUB_OUTPUT"
+
+      - name: Open or update pull request
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          CHANGED: ${{ steps.update.outputs.changed }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const { TOKEN, APP_SLUG, CHANGED, RUNNER_TEMP } = process.env;
+            const title = 'chore(docker): update pinned base-image digests';
+            const name = `${APP_SLUG}[bot]`;
+            const { data: bot } = await github.rest.users.getByUsername({ username: name });
+            const email = `${bot.id}+${name}@users.noreply.github.com`;
+            const remote = `https://x-access-token:${TOKEN}@github.com/${owner}/${repo}.git`;
+            const fresh = `digest-updater/base-images-${context.runId}`;
+
+            // Only this workflow holds the app's key, so the author identifies its pull requests.
+            const prs = (await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', base: 'main', per_page: 100 }))
+              .filter((p) => p.user.login === name && p.head.repo?.full_name === `${owner}/${repo}`);
+            if (prs.length > 1) {
+              throw new Error(`More than one open update pull request; close all but one: ${prs.map((p) => `#${p.number}`).join(', ')}`);
+            }
+            let pr = prs[0];
+            const close = async (body) => {
+              await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+              await github.rest.pulls.update({ owner, repo, pull_number: pr.number, state: 'closed' });
+              await github.rest.git.deleteRef({ owner, repo, ref: `heads/${pr.head.ref}` });
+              pr = undefined;
+            };
+
+            if (CHANGED !== 'true') {
+              if (pr) await close('Pins already match the registries; closing.');
+              return;
+            }
+
+            // Push only over the open pull request's head, or to a branch that does not
+            // exist yet; a leftover branch (e.g. from a pull request closed by hand) is
+            // never overwritten.
+            let branch = pr?.head.ref ?? 'digest-updater/base-images';
+            if (!pr) {
+              const exists = await github.rest.git.getRef({ owner, repo, ref: `heads/${branch}` })
+                .then(() => true, (e) => { if (e.status === 404) return false; throw e; });
+              if (exists) branch = fresh;
+            }
+            await exec.exec('git', ['switch', '-c', branch]);
+            await exec.exec('git', ['-c', `user.name=${name}`, '-c', `user.email=${email}`, 'commit', '-a', '-s', '-m', title]);
+            const push = (lease) => exec.getExecOutput('git',
+              ['push', `--force-with-lease=refs/heads/${branch}:${lease}`, remote, `HEAD:refs/heads/${branch}`],
+              { ignoreReturnCode: true });
+            let result = await push(pr?.head.sha ?? '');
+            // Without the Workflows permission, GitHub refuses to move the branch across
+            // new workflow changes on main; start a fresh branch instead.
+            if (result.exitCode !== 0 && result.stderr.includes('refusing to allow a GitHub App to create or update workflow')) {
+              if (pr) await close('Superseded by a new update branch.');
+              branch = fresh;
+              result = await push('');
+            }
+            if (result.exitCode !== 0) throw new Error('git push failed');
+
+            const body = require('fs').readFileSync(`${RUNNER_TEMP}/summary.md`, 'utf8');
+            if (pr) {
+              await github.rest.pulls.update({ owner, repo, pull_number: pr.number, title, body });
+            } else {
+              await github.rest.pulls.create({ owner, repo, base: 'main', head: branch, title, body });
+            }
