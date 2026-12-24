@@ -47,7 +47,7 @@ target "base-arm64" {
   platforms = ["linux/arm64"]
   tags      = [tag("manylinux_2_28", ["arm"])]
   args      = {
-    BASE_IMAGE   = "quay.io/pypa/manylinux_2_28_aarch64:2026.12.03-1@sha256:01a8d5028c95d9911c7f820d0948cf51ab3f20a6894486e3f1759d8c2744f634",
+    BASE_IMAGE   = "quay.io/pypa/manylinux_2_28_aarch64:2026.12.19-1@sha256:1f465d74b21124b939ef162897c89b92d97d287e3e82480618edd5a9ae5126a6",
     LLVM_TARGETS = "AArch64;BPF",
     LLVM_TRIPLE  = "aarch64-redhat-linux-gnu"
   }
