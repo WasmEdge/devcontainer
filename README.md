@@ -82,6 +82,21 @@ To publish the new image on Docker Hub as well, add a line to `MIRROR_MAP` in
 `.github/workflows/mirror-dockerhub.yml` and add the tag to the Docker Hub table
 above.
 
+## Base-image digest updates
+
+`.github/workflows/update-digests.yml` runs `.github/scripts/update_digests.py`
+weekly. It moves the pins listed in `PINS` to their tags' current digests, and
+dated tags to the newest one they share, then opens or updates a pull request
+as a GitHub App so the image builds run before merging. Pins in `IGNORED` are
+left alone, and any other digest in a `Dockerfile.*` or `docker-bake.*.hcl`
+file fails the run. The pull request marks files in `NOT_BUILT` with `(*)`
+because CI here does not build them.
+
+To track a new pin, add it to `PINS` and to the expected list in
+`.github/scripts/test_update_digests.py`; to skip it, add it to `IGNORED`. The
+app's Client ID is the `DIGEST_UPDATER_ID` variable and its private key the
+`DIGEST_UPDATER_KEY` secret.
+
 ## Local builds
 
 Tags are defined in `docker-bake.common.hcl`; pass it with a family's Bake
@@ -101,4 +116,5 @@ VERSION=0.18.2 docker buildx bake -f docker-bake.common.hcl -f docker-bake.manyl
 | `SHA256SUM.*` | Checksums used by the manylinux image definitions. |
 | `build-manylinux.sh` | Legacy manylinux image build helper. |
 | `scripts/` | Dockerfile-consumed dependency installers, build helpers, test data helpers, and patches, grouped by dependency family. |
-| `.github/workflows/` | Image build/publication workflow (`docker.yml`) and repository lint workflow (`super-linter.yml`). |
+| `.github/workflows/` | Image build/publication workflow (`docker.yml`), Docker Hub mirror (`mirror-dockerhub.yml`), weekly base-image digest updates (`update-digests.yml`), and repository lint workflow (`super-linter.yml`). |
+| `.github/scripts/` | Scripts used only by the workflows: the base-image digest updater and its tests. |
