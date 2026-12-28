@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 # SPDX-FileCopyrightText: Copyright The WasmEdge Authors
-ARG BASE_IMAGE="quay.io/pypa/manylinux_2_28_x86_64:2026.12.03-1@sha256:20b14c7172d4a8bb3f24aeb822d14a3b1f8c1868382a4be73f4db74c3df6b2c3"
+ARG BASE_IMAGE="quay.io/pypa/manylinux_2_28_x86_64:2026.12.26-1@sha256:277f0f39fe27975b3e40beaab66f459089f574bd0429b84baa319052a9fada8a"
 FROM ${BASE_IMAGE}
 
 ADD SHA256SUM.manylinux_2_28 /root/
