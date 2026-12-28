@@ -3,11 +3,26 @@ group "default" {
 }
 
 group "amd64" {
-  targets = ["base-amd64", "plugins-amd64"]
+  targets = ["base-amd64", "plugins-amd64", "cuda"]
 }
 
 group "arm64" {
   targets = ["base-arm64", "plugins-arm64"]
+}
+
+function "major" {
+  params = [cuda]
+  result = regex("^[[:digit:]]+", cuda)
+}
+
+# gcc-toolset for nvcc, which rejects newer host compilers. CUDA 11.3 also accepts
+# GCC 10, but the g++ of gcc-toolset-10 crashes on the CUDA sources of ggml.
+function "cuda-gcc-toolset" {
+  params = [cuda]
+  result = lookup({
+    "11.3" = "9",
+    "12.9" = "13"
+  }, cuda, "")
 }
 
 target "base" {
@@ -39,6 +54,27 @@ target "plugins-amd64" {
   }
   args      = {
     BASE_IMAGE = "local/tmp:manylinux_2_28-amd64"
+  }
+}
+
+target "cuda" {
+  dockerfile = "Dockerfile.manylinux_2_28-cuda"
+  context    = "."
+
+  matrix     = {
+    cuda = ["11.3", "12.9"]
+  }
+
+  name       = "cuda${major(cuda)}-amd64"
+  platforms  = ["linux/amd64"]
+  contexts   = {
+    "local/tmp:manylinux_2_28-amd64" = "target:base-amd64"
+  }
+  tags       = [tag("manylinux_2_28", ["cuda${major(cuda)}"])]
+  args       = {
+    BASE_IMAGE  = "local/tmp:manylinux_2_28-amd64"
+    CUDA_VER    = replace(cuda, ".", "-")
+    GCC_TOOLSET = cuda-gcc-toolset(cuda)
   }
 }
 
