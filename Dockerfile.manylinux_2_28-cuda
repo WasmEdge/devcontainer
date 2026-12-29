@@ -1,0 +1,30 @@
+ARG BASE_IMAGE="wasmedge/wasmedge:manylinux_2_28_x86_64@sha256:5c026b700eb6fe3994535da527d0c29f9fc7e5c20017d19a4ea7c749d3ad66dd"
+FROM ${BASE_IMAGE}
+
+WORKDIR /root
+
+# nvcc rejects host compilers newer than the ones its release supports, so each
+# CUDA version selects the gcc-toolset that nvcc uses for the CUDA sources. The
+# C and C++ sources still use the gcc-toolset-13 of the base image.
+ARG CUDA_VER=12-9
+ARG GCC_TOOLSET=13
+
+RUN yum-config-manager --add-repo \
+      https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/cuda-rhel8.repo && \
+    yum install -y \
+      gcc-toolset-${GCC_TOOLSET}-gcc \
+      gcc-toolset-${GCC_TOOLSET}-gcc-c++ \
+      cuda-cudart-devel-${CUDA_VER} \
+      cuda-driver-devel-${CUDA_VER} \
+      cuda-nvcc-${CUDA_VER} \
+      cuda-nvml-devel-${CUDA_VER} \
+      libcublas-devel-${CUDA_VER} \
+      unzip \
+      wget && \
+    yum clean all
+
+ENV PATH=${PATH}:/usr/local/cuda/bin
+ENV CC=/opt/rh/gcc-toolset-13/root/usr/bin/gcc
+ENV CXX=/opt/rh/gcc-toolset-13/root/usr/bin/g++
+ENV CUDAHOSTCXX=/opt/rh/gcc-toolset-${GCC_TOOLSET}/root/usr/bin/g++
+ENV CXXFLAGS="-Wno-error"

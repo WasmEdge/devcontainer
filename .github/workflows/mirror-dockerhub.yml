@@ -64,6 +64,8 @@ jobs:
             ubuntu-20.04-cuda12 ubuntu-20.04:latest-cuda12
             manylinux_2_28 manylinux_2_28:latest manylinux_2_28:latest-arm
             manylinux_2_28-plugins manylinux_2_28:latest-plugins manylinux_2_28:latest-plugins-arm
+            manylinux_2_28-cuda11 manylinux_2_28:latest-cuda11
+            manylinux_2_28-cuda12 manylinux_2_28:latest-cuda12
             alpine-3.23 alpine-3.23:latest alpine-3.23:latest-arm
             latest ubuntu-24.04:latest
             manylinux_2_28_x86_64 manylinux_2_28:latest
